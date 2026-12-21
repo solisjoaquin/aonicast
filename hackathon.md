@@ -11,15 +11,15 @@
 - **Partner stack:** convex, firecrawl, assemblyai
 - **Convex features:** schema, tables, indexes, queries, mutations, actions, scheduled functions, file storage, realtime queries
 - **Auth:** none
-- **AI models:** claude-sonnet-5-5 through the AssemblyAI LLM Gateway; AssemblyAI text-to-speech (default model)
+- **AI models:** gpt-6.1-terra (OpenAI), AssemblyAI text-to-speech (default model)
 - **Started:** 2026-12-21T05:23:27Z
-- **Last updated:** 2026-12-21T06:00:09Z
+- **Last updated:** 2026-12-21T06:13:03Z
 
 ## Partner evidence
 
 - **Convex:** schema, realtime queries, durable episode workflow, file storage for audio, rate limiting, static hosting (`convex/schema.ts`, `convex/episodes.ts`, `convex/articles.ts`, `convex/convex.config.ts`)
 - **Firecrawl:** extracts article text and metadata from a blog post URL (`convex/firecrawl.ts`)
-- **AssemblyAI:** LLM Gateway writes the two-host script and text-to-speech records each turn (`convex/assemblyai.ts`, `convex/podcast.ts`)
+- **AssemblyAI:** text-to-speech records both hosts of each episode (`convex/assemblyai.ts`, `convex/podcast.ts`)
 
 ## Log
 
@@ -45,10 +45,10 @@ hosting component. Added a shared daily import limit so the public app can't
 drain the Firecrawl credits (`convex/convex.config.ts`, `convex/articles.ts`).
 
 ### 2026-12-21 - working tree
-Added podcast episodes. Pick a language and a durable workflow has an LLM write a
-two-host script from the article, records each turn with AssemblyAI voices, and
-joins the clips into one MP3 with a transcript. Progress updates live, failed
-steps retry, and episodes are rate limited. Checked with mocked AssemblyAI
-responses; not yet run with a real key or deployed. Convex features: workflow
-component, actions, file storage (`convex/episodes.ts`, `convex/assemblyai.ts`,
-`convex/podcast.ts`, `src/episodes/EpisodePanel.tsx`).
+Added podcast episodes. Pick a language and a durable workflow has an OpenAI
+model write a two-host script from the article, records each turn with AssemblyAI
+voices, and joins the clips into one MP3 with a transcript. Progress updates
+live, failed steps retry, and episodes are rate limited. Checked with mocked
+provider responses; no full episode has been recorded or deployed yet. Convex
+features: workflow component, actions, file storage (`convex/episodes.ts`,
+`convex/openai.ts`, `convex/assemblyai.ts`, `src/episodes/EpisodePanel.tsx`).

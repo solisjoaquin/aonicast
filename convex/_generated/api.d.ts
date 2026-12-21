@@ -8,11 +8,13 @@
  * @module
  */
 
+import type * as apiCall from "../apiCall.js";
 import type * as articleText from "../articleText.js";
 import type * as articles from "../articles.js";
 import type * as assemblyai from "../assemblyai.js";
 import type * as episodes from "../episodes.js";
 import type * as firecrawl from "../firecrawl.js";
+import type * as openai from "../openai.js";
 import type * as podcast from "../podcast.js";
 
 import type {
@@ -22,11 +24,13 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  apiCall: typeof apiCall;
   articleText: typeof articleText;
   articles: typeof articles;
   assemblyai: typeof assemblyai;
   episodes: typeof episodes;
   firecrawl: typeof firecrawl;
+  openai: typeof openai;
   podcast: typeof podcast;
 }>;
 

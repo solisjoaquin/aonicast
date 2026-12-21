@@ -122,7 +122,7 @@ export const produce = workflow
     returns: v.null(),
   })
   .handler(async (step, { episodeId }): Promise<null> => {
-    const script = await step.runAction(internal.assemblyai.writeScript, {
+    const script = await step.runAction(internal.openai.writeScript, {
       episodeId,
     });
     if (script.error !== null) {

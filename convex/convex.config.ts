@@ -12,6 +12,7 @@ const app = defineApp({
     // fail with a clear message until they are.
     FIRECRAWL_API_KEY: v.optional(v.string()),
     ASSEMBLYAI_API_KEY: v.optional(v.string()),
+    OPENAI_API_KEY: v.optional(v.string()),
   },
 });
 
