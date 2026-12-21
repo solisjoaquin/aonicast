@@ -4,12 +4,11 @@ import { useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
 import { FormEvent, useState } from "react";
 import { api } from "../../convex/_generated/api";
-import { Id } from "../../convex/_generated/dataModel";
 
 export function ImportForm({
   onImported,
 }: {
-  onImported: (articleId: Id<"articles">) => void;
+  onImported: (articleId: string) => void;
 }) {
   const importFromUrl = useMutation(api.articles.importFromUrl);
   const [url, setUrl] = useState("");
@@ -39,7 +38,7 @@ export function ImportForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="mt-6 max-w-xl">
+    <form onSubmit={handleSubmit} className="mt-8 max-w-xl">
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input
           value={url}
@@ -66,7 +65,7 @@ export function ImportForm({
         <p
           id="import-error"
           role="alert"
-          className="mt-2 text-sm text-red-700 dark:text-red-400"
+          className="mt-2 text-sm text-destructive"
         >
           {error}
         </p>

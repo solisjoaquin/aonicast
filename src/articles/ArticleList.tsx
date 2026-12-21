@@ -1,8 +1,6 @@
 import { siteName } from "@/articles/format";
-import { cn } from "@/lib/utils";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
-import { Id } from "../../convex/_generated/dataModel";
 
 const STATUS_TEXT = {
   importing: "Importing…",
@@ -10,49 +8,39 @@ const STATUS_TEXT = {
   failed: "Import failed",
 };
 
-export function ArticleList({
-  selectedId,
-  onSelect,
-}: {
-  selectedId: Id<"articles"> | null;
-  onSelect: (articleId: Id<"articles">) => void;
-}) {
+/** The latest imports. Renders nothing until there is at least one. */
+export function ArticleList({ onOpen }: { onOpen: (id: string) => void }) {
   const articles = useQuery(api.articles.list);
+  if (!articles?.length) return null;
   return (
-    <nav aria-labelledby="articles-heading">
-      <h2 id="articles-heading" className="text-sm font-medium">
-        Articles
+    <section
+      aria-labelledby="articles-heading"
+      className="container pb-20 sm:pb-28"
+    >
+      <h2
+        id="articles-heading"
+        className="text-2xl font-semibold tracking-tight"
+      >
+        Recently imported
       </h2>
-      {articles === undefined && (
-        <p className="mt-3 text-sm text-muted-foreground">Loading…</p>
-      )}
-      {articles?.length === 0 && (
-        <p className="mt-3 text-sm text-muted-foreground">
-          Nothing imported yet.
-        </p>
-      )}
-      <ul className="-mx-3 mt-2 space-y-1">
-        {articles?.map((article) => (
+      <ul className="mt-6 divide-y border-y">
+        {articles.map((article) => (
           <li key={article._id}>
             <button
               type="button"
-              onClick={() => onSelect(article._id)}
-              aria-current={article._id === selectedId ? "true" : undefined}
-              className={cn(
-                "w-full rounded-md px-3 py-2 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                article._id === selectedId && "bg-muted",
-              )}
+              onClick={() => onOpen(article._id)}
+              className="flex w-full flex-col gap-1 py-4 text-left hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:flex-row sm:items-baseline sm:justify-between sm:gap-8"
             >
-              <span className="line-clamp-2 break-words text-sm font-medium">
+              <span className="min-w-0 break-words font-medium">
                 {article.title ?? article.url}
               </span>
-              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+              <span className="shrink-0 text-sm text-muted-foreground">
                 {STATUS_TEXT[article.status] ?? siteName(article.url)}
               </span>
             </button>
           </li>
         ))}
       </ul>
-    </nav>
+    </section>
   );
 }

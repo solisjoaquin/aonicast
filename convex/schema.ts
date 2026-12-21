@@ -41,6 +41,8 @@ export default defineSchema({
     turns: v.optional(v.array(scriptTurn)),
     audioId: v.optional(v.id("_storage")),
     durationSeconds: v.optional(v.number()),
+    // When each turn begins in the audio, in seconds, for a synced transcript.
+    turnStarts: v.optional(v.array(v.number())),
     error: v.optional(v.string()),
   }).index("by_article_and_language", ["articleId", "language"]),
 

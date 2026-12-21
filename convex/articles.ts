@@ -32,8 +32,9 @@ export const list = query({
   },
 });
 
+/** Takes the id as plain text because it comes from the page's address. */
 export const get = query({
-  args: { articleId: v.id("articles") },
+  args: { articleId: v.string() },
   returns: v.union(
     v.null(),
     v.object({
@@ -41,7 +42,9 @@ export const get = query({
       markdown: v.union(v.string(), v.null()),
     }),
   ),
-  handler: async (ctx, { articleId }) => {
+  handler: async (ctx, args) => {
+    const articleId = ctx.db.normalizeId("articles", args.articleId);
+    if (articleId === null) return null;
     const article = await ctx.db.get("articles", articleId);
     if (article === null) return null;
     const body = await ctx.db

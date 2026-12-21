@@ -292,13 +292,13 @@ export const saveAudio = internalMutation({
     episodeId: v.id("episodes"),
     audioId: v.id("_storage"),
     durationSeconds: v.number(),
+    turnStarts: v.array(v.number()),
   },
   returns: v.null(),
-  handler: async (ctx, { episodeId, audioId, durationSeconds }) => {
+  handler: async (ctx, { episodeId, ...audio }) => {
     await ctx.db.patch("episodes", episodeId, {
       status: "ready",
-      audioId,
-      durationSeconds,
+      ...audio,
     });
     return null;
   },

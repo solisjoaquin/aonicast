@@ -1,4 +1,6 @@
 import { Button } from "@/components/ui/button";
+import { EpisodePlayer } from "@/player/EpisodePlayer";
+import { Transcript } from "@/player/Transcript";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { useId, useState } from "react";
@@ -47,12 +49,15 @@ export function EpisodePanel({ article }: { article: Doc<"articles"> }) {
   return (
     <section
       aria-labelledby={`${languageId}-heading`}
-      className="mt-6 rounded-lg border bg-muted/40 p-5"
+      className="mt-10 border-t pt-8"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 id={`${languageId}-heading`} className="font-medium">
+        <h2
+          id={`${languageId}-heading`}
+          className="text-2xl font-semibold tracking-tight"
+        >
           {episode?.title ?? "Podcast episode"}
-        </h3>
+        </h2>
         <div className="flex items-center gap-2 text-sm">
           <label htmlFor={languageId} className="text-muted-foreground">
             Language
@@ -78,14 +83,14 @@ export function EpisodePanel({ article }: { article: Doc<"articles"> }) {
       {canGenerate && (
         <div className="mt-3">
           {!problem && (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-muted-foreground">
               {LANGUAGES[language].host.name} and{" "}
               {LANGUAGES[language].cohost.name} talk through this article in
               about five minutes.
             </p>
           )}
           {problem && (
-            <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+            <p role="alert" className="text-sm text-destructive">
               {problem}
             </p>
           )}
@@ -118,73 +123,60 @@ function EpisodeBody({
   recordedTurns: number;
   audioUrl: string | null;
 }) {
-  const speakers = LANGUAGES[episode.language];
-  const turns = episode.turns ?? [];
-  if (episode.status === "failed") return null;
-  if (episode.status === "writing") {
+  const { status, language, title = "Episode", turns = [] } = episode;
+  if (status === "failed") return null;
+  if (status === "writing") {
     return (
-      <p role="status" className="mt-3 text-sm text-muted-foreground">
+      <p role="status" className="mt-3 text-muted-foreground">
         Writing the script…
       </p>
     );
   }
-  return (
-    <>
-      {episode.status === "recording" && (
-        <div className="mt-3">
-          <p role="status" className="text-sm text-muted-foreground">
-            {recordedTurns < turns.length
-              ? "Recording the voices…"
-              : "Putting the episode together…"}
-          </p>
+  if (status === "recording") {
+    return (
+      <div className="mt-3">
+        <p role="status" className="text-muted-foreground">
+          {recordedTurns < turns.length
+            ? "Recording the voices…"
+            : "Putting the episode together…"}
+        </p>
+        <div
+          role="progressbar"
+          aria-label="Recorded turns"
+          aria-valuenow={recordedTurns}
+          aria-valuemin={0}
+          aria-valuemax={turns.length}
+          className="mt-4 h-1 overflow-hidden bg-border"
+        >
           <div
-            role="progressbar"
-            aria-label="Recorded turns"
-            aria-valuenow={recordedTurns}
-            aria-valuemin={0}
-            aria-valuemax={turns.length}
-            className="mt-2 h-2 overflow-hidden rounded-full bg-border"
-          >
-            <div
-              className="h-full bg-primary transition-[width]"
-              style={{ width: `${(recordedTurns / turns.length) * 100}%` }}
-            />
-          </div>
-        </div>
-      )}
-      {audioUrl && (
-        <>
-          <audio
-            controls
-            preload="metadata"
-            src={audioUrl}
-            aria-label={episode.title}
-            className="mt-4 w-full"
+            className="h-full bg-foreground transition-[width]"
+            style={{ width: `${(recordedTurns / turns.length) * 100}%` }}
           />
-          <p className="mt-2 text-xs text-muted-foreground">
-            {formatDuration(episode.durationSeconds ?? 0)} · Written and voiced
-            by AI from this article.
-          </p>
-        </>
-      )}
-      <details className="mt-4 text-sm">
-        <summary className="cursor-pointer font-medium">Transcript</summary>
-        <dl lang={episode.language} className="mt-3 space-y-3">
-          {turns.map((turn, index) => (
-            <div key={index}>
-              <dt className="font-medium">{speakers[turn.speaker].name}</dt>
-              <dd className="mt-0.5 max-w-prose text-muted-foreground">
-                {turn.text}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </details>
-    </>
+        </div>
+        <div className="mt-8">
+          <Transcript language={language} turns={turns} />
+        </div>
+      </div>
+    );
+  }
+  if (audioUrl === null) return null;
+  return (
+    <div className="mt-8">
+      <EpisodePlayer
+        key={episode._id}
+        episode={{
+          title,
+          src: audioUrl,
+          language,
+          duration: episode.durationSeconds ?? 0,
+          turns,
+          turnStarts: episode.turnStarts,
+        }}
+      />
+      <p className="mt-6 text-sm text-muted-foreground">
+        Script and voices are AI, made from this article. The author isn't
+        involved.
+      </p>
+    </div>
   );
-}
-
-function formatDuration(seconds: number): string {
-  const rest = String(seconds % 60).padStart(2, "0");
-  return `${Math.floor(seconds / 60)}:${rest}`;
 }

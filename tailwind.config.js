@@ -12,13 +12,20 @@ export default {
   theme: {
     container: {
       center: true,
-      padding: "2rem",
+      padding: { DEFAULT: "1.25rem", sm: "2rem" },
       screens: {
-        sm: "1000px",
+        lg: "1120px",
       },
     },
     extend: {
+      fontFamily: {
+        sans: ["Geist Variable", "system-ui", "sans-serif"],
+        // For words that are read or spoken: captions, transcripts, articles.
+        serif: ["Newsreader Variable", "Georgia", "serif"],
+      },
       colors: {
+        // The cohost. The host uses the foreground color.
+        voice: "hsl(var(--voice))",
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

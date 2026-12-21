@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** gpt-6.1-terra (OpenAI), AssemblyAI text-to-speech (default model)
 - **Started:** 2026-12-21T05:23:27Z
-- **Last updated:** 2026-12-21T06:13:03Z
+- **Last updated:** 2026-12-21T06:38:47Z
 
 ## Partner evidence
 
@@ -44,11 +44,18 @@ Deployed the article import app to Convex, with the frontend served by the stati
 hosting component. Added a shared daily import limit so the public app can't
 drain the Firecrawl credits (`convex/convex.config.ts`, `convex/articles.ts`).
 
+### 2026-12-21 - 1b7724c
+Added podcast episodes. Pick a language and a durable workflow writes a two-host
+script from the article, records each turn with AssemblyAI voices, and joins the
+clips into one MP3 with a transcript. Progress updates live, failed steps retry,
+and episodes are rate limited. Convex features: workflow component, actions,
+file storage (`convex/episodes.ts`, `convex/assemblyai.ts`,
+`src/episodes/EpisodePanel.tsx`).
+
 ### 2026-12-21 - working tree
-Added podcast episodes. Pick a language and a durable workflow has an OpenAI
-model write a two-host script from the article, records each turn with AssemblyAI
-voices, and joins the clips into one MP3 with a transcript. Progress updates
-live, failed steps retry, and episodes are rate limited. Checked with mocked
-provider responses; no full episode has been recorded or deployed yet. Convex
-features: workflow component, actions, file storage (`convex/episodes.ts`,
-`convex/openai.ts`, `convex/assemblyai.ts`, `src/episodes/EpisodePanel.tsx`).
+Moved script writing to OpenAI and made the first full episodes on the dev
+deployment. Redesigned the site and replaced the browser's audio player with one
+that colors the waveform by speaker, shows live captions and jumps to any turn.
+The home page plays a real episode as a demo, and each article has its own link.
+Added backend tests that run the workflow with mocked providers
+(`convex/openai.ts`, `src/player/`, `src/home/`, `tests/`).

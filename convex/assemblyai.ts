@@ -63,11 +63,18 @@ export const joinClips = internalAction({
         return await clip.arrayBuffer();
       }),
     );
-    const bytes = clips.reduce((total, clip) => total + clip.byteLength, 0);
+    // The bit rate is constant, so a clip's size gives its exact length.
+    const turnStarts: number[] = [];
+    let seconds = 0;
+    for (const clip of clips) {
+      turnStarts.push(seconds);
+      seconds += (clip.byteLength * 8) / MP3_BITS_PER_SECOND;
+    }
     await ctx.runMutation(internal.episodes.saveAudio, {
       episodeId,
       audioId: await storeMp3(ctx, clips),
-      durationSeconds: Math.round((bytes * 8) / MP3_BITS_PER_SECOND),
+      durationSeconds: seconds,
+      turnStarts,
     });
     return null;
   },
