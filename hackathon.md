@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** gpt-6.1-terra (OpenAI), AssemblyAI text-to-speech (default model)
 - **Started:** 2026-12-21T05:23:27Z
-- **Last updated:** 2026-12-21T07:10:16Z
+- **Last updated:** 2026-12-21T07:13:49Z
 
 ## Partner evidence
 
@@ -60,11 +60,12 @@ The home page plays a real episode as a demo, and each article has its own link.
 Added backend tests that run the workflow with mocked providers
 (`convex/openai.ts`, `src/player/`, `src/home/`, `tests/`).
 
-### 2026-12-21 - working tree
+### 2026-12-21 - 4cf237e
 Turned the app into a tool for people who write blogs. Paste a blog's address
 and Firecrawl's map lists its posts; pick up to three and each becomes an
 episode, with live progress. Reading the post is now a step of the workflow, so
 only chosen posts are scraped. Every episode has a player to embed in the post.
-Limits are three episodes per blog and 45 a day. Checked with mocked providers;
-not yet run with real keys (`convex/blogs.ts`, `convex/blogPosts.ts`,
-`src/blog/`, `src/embed/`).
+Limits are three episodes per blog and 45 a day. Deployed to production, where
+the site and its demo episode play; the backend flow is covered by tests with
+mocked providers (`convex/blogs.ts`, `convex/blogPosts.ts`, `src/blog/`,
+`src/embed/`, `tests/`).
