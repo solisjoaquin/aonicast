@@ -2,23 +2,24 @@
 
 - **Project:** aonicast
 - **Event:** Build Break
-- **What it does:** Imports a blog post from its URL and shows the extracted article. Planned next: turn that article into a podcast episode.
-- **Live app:** not deployed
-- **Repo:** none
-- **Frontend:** not deployed
-- **Convex deployment:** not deployed
-- **Components:** @convex-dev/rate-limiter
-- **Partner stack:** convex, firecrawl
-- **Convex features:** schema, tables, indexes, queries, mutations, actions, scheduled functions, realtime queries
+- **What it does:** Turns a blog post into a five-minute podcast episode: import a URL, then two AI hosts talk through the article in English, Spanish, French or German.
+- **Live app:** https://joyous-cuttlefish-571.convex.site
+- **Repo:** https://github.com/solisjoaquin/aonicast
+- **Frontend:** Convex static hosting
+- **Convex deployment:** https://joyous-cuttlefish-571.convex.cloud
+- **Components:** @convex-dev/rate-limiter, @convex-dev/workflow, @convex-dev/static-hosting
+- **Partner stack:** convex, firecrawl, assemblyai
+- **Convex features:** schema, tables, indexes, queries, mutations, actions, scheduled functions, file storage, realtime queries
 - **Auth:** none
-- **AI models:** none
+- **AI models:** claude-sonnet-5-5 through the AssemblyAI LLM Gateway; AssemblyAI text-to-speech (default model)
 - **Started:** 2026-12-21T05:23:27Z
-- **Last updated:** 2026-12-21T05:29:00Z
+- **Last updated:** 2026-12-21T06:00:09Z
 
 ## Partner evidence
 
-- **Convex:** article schema, queries, mutations, scheduled import action, rate limiting (`convex/schema.ts`, `convex/articles.ts`, `convex/convex.config.ts`)
+- **Convex:** schema, realtime queries, durable episode workflow, file storage for audio, rate limiting, static hosting (`convex/schema.ts`, `convex/episodes.ts`, `convex/articles.ts`, `convex/convex.config.ts`)
 - **Firecrawl:** extracts article text and metadata from a blog post URL (`convex/firecrawl.ts`)
+- **AssemblyAI:** LLM Gateway writes the two-host script and text-to-speech records each turn (`convex/assemblyai.ts`, `convex/podcast.ts`)
 
 ## Log
 
@@ -37,3 +38,17 @@ retried, and imports are rate limited. Checked with mocked Firecrawl responses;
 not yet run against a live Convex deployment. Convex features: indexes,
 scheduled functions, actions, registered component (`convex/articles.ts`,
 `convex/firecrawl.ts`, `convex/schema.ts`, `src/articles/`).
+
+### 2026-12-21 - abbaf83
+Deployed the article import app to Convex, with the frontend served by the static
+hosting component. Added a shared daily import limit so the public app can't
+drain the Firecrawl credits (`convex/convex.config.ts`, `convex/articles.ts`).
+
+### 2026-12-21 - working tree
+Added podcast episodes. Pick a language and a durable workflow has an LLM write a
+two-host script from the article, records each turn with AssemblyAI voices, and
+joins the clips into one MP3 with a transcript. Progress updates live, failed
+steps retry, and episodes are rate limited. Checked with mocked AssemblyAI
+responses; not yet run with a real key or deployed. Convex features: workflow
+component, actions, file storage (`convex/episodes.ts`, `convex/assemblyai.ts`,
+`convex/podcast.ts`, `src/episodes/EpisodePanel.tsx`).

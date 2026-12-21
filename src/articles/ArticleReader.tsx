@@ -1,4 +1,5 @@
-import { listeningTime, siteName } from "@/articles/format";
+import { siteName } from "@/articles/format";
+import { EpisodePanel } from "@/episodes/EpisodePanel";
 import { useQuery } from "convex/react";
 import Markdown from "react-markdown";
 import { api } from "../../convex/_generated/api";
@@ -33,10 +34,6 @@ export function ArticleReader({
     );
   }
 
-  const details = [
-    article.author,
-    article.wordCount !== undefined && listeningTime(article.wordCount),
-  ].filter(Boolean);
   return (
     <article className="min-w-0">
       <h2 className="text-balance text-2xl font-semibold tracking-tight">
@@ -51,9 +48,11 @@ export function ArticleReader({
         >
           {siteName(article.url)}
         </a>
-        {details.map((detail) => ` · ${detail}`)}
+        {article.author && ` · ${article.author}`}
       </p>
-      <div className="prose prose-stone mt-6 max-w-prose break-words dark:prose-invert">
+      <EpisodePanel key={article._id} article={article} />
+      <h3 className="mt-10 text-sm font-medium">Article</h3>
+      <div className="prose prose-stone mt-3 max-w-prose break-words dark:prose-invert">
         <Markdown>{markdown}</Markdown>
       </div>
     </article>

@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { episodeLanguage, scriptTurn } from "./podcast";
 
 export const articleStatus = v.union(
   v.literal("importing"),
@@ -25,4 +26,28 @@ export default defineSchema({
     articleId: v.id("articles"),
     markdown: v.string(),
   }).index("by_article", ["articleId"]),
+
+  // At most one episode per article and language.
+  episodes: defineTable({
+    articleId: v.id("articles"),
+    language: episodeLanguage,
+    status: v.union(
+      v.literal("writing"),
+      v.literal("recording"),
+      v.literal("ready"),
+      v.literal("failed"),
+    ),
+    title: v.optional(v.string()),
+    turns: v.optional(v.array(scriptTurn)),
+    audioId: v.optional(v.id("_storage")),
+    durationSeconds: v.optional(v.number()),
+    error: v.optional(v.string()),
+  }).index("by_article_and_language", ["articleId", "language"]),
+
+  // One recorded turn. Deleted once the clips are joined into the episode.
+  episodeClips: defineTable({
+    episodeId: v.id("episodes"),
+    turnIndex: v.number(),
+    audioId: v.id("_storage"),
+  }).index("by_episode_and_turn", ["episodeId", "turnIndex"]),
 });

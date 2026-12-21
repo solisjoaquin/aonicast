@@ -10,7 +10,10 @@
 
 import type * as articleText from "../articleText.js";
 import type * as articles from "../articles.js";
+import type * as assemblyai from "../assemblyai.js";
+import type * as episodes from "../episodes.js";
 import type * as firecrawl from "../firecrawl.js";
+import type * as podcast from "../podcast.js";
 
 import type {
   ApiFromModules,
@@ -21,7 +24,10 @@ import type {
 declare const fullApi: ApiFromModules<{
   articleText: typeof articleText;
   articles: typeof articles;
+  assemblyai: typeof assemblyai;
+  episodes: typeof episodes;
   firecrawl: typeof firecrawl;
+  podcast: typeof podcast;
 }>;
 
 /**
@@ -52,5 +58,6 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
+  workflow: import("@convex-dev/workflow/_generated/component.js").ComponentApi<"workflow">;
   staticHosting: import("@convex-dev/static-hosting/_generated/component.js").ComponentApi<"staticHosting">;
 };
