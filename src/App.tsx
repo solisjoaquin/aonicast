@@ -1,16 +1,25 @@
 import { ArticlePage } from "@/articles/ArticlePage";
-import { useOpenArticle } from "@/articles/useOpenArticle";
+import { BlogPage } from "@/blog/BlogPage";
+import { EmbedPage } from "@/embed/EmbedPage";
 import { Home } from "@/home/Home";
 import { Layout } from "@/Layout";
+import { pathOf, useRoute } from "@/useRoute";
 
 export default function App() {
-  const { articleId, openArticle, goHome } = useOpenArticle();
+  const { route, navigate } = useRoute();
+  if (route.page === "embed") return <EmbedPage episodeId={route.id} />;
   return (
-    <Layout onHome={goHome}>
-      {articleId === null ? (
-        <Home onOpenArticle={openArticle} />
-      ) : (
-        <ArticlePage key={articleId} articleId={articleId} onBack={goHome} />
+    <Layout navigate={navigate}>
+      {route.page === "home" && <Home navigate={navigate} />}
+      {route.page === "blog" && (
+        <BlogPage key={route.id} blogId={route.id} navigate={navigate} />
+      )}
+      {route.page === "article" && (
+        <ArticlePage
+          key={pathOf(route)}
+          articleId={route.id}
+          language={route.language}
+        />
       )}
     </Layout>
   );

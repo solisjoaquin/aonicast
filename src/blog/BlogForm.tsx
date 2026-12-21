@@ -1,17 +1,13 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { messageOf } from "@/lib/errors";
 import { useMutation } from "convex/react";
-import { ConvexError } from "convex/values";
 import { FormEvent, useState } from "react";
 import { api } from "../../convex/_generated/api";
 
-export function ImportForm({
-  onImported,
-}: {
-  onImported: (articleId: string) => void;
-}) {
-  const importFromUrl = useMutation(api.articles.importFromUrl);
-  const [url, setUrl] = useState("");
+export function BlogForm({ onFound }: { onFound: (blogId: string) => void }) {
+  const find = useMutation(api.blogs.find);
+  const [address, setAddress] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -19,15 +15,9 @@ export function ImportForm({
     setError(null);
     setIsSubmitting(true);
     try {
-      onImported(await importFromUrl({ url }));
-      setUrl("");
+      onFound(await find({ address }));
     } catch (error) {
-      setError(
-        error instanceof ConvexError && typeof error.data === "string"
-          ? error.data
-          : "The import couldn't start. Try again.",
-      );
-    } finally {
+      setError(messageOf(error, "The search couldn't start. Try again."));
       setIsSubmitting(false);
     }
   };
@@ -41,12 +31,12 @@ export function ImportForm({
     <form onSubmit={handleSubmit} className="mt-8 max-w-xl">
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input
-          value={url}
-          onChange={(event) => setUrl(event.target.value)}
-          placeholder="https://example.com/blog/post"
-          aria-label="Blog post address"
+          value={address}
+          onChange={(event) => setAddress(event.target.value)}
+          placeholder="yourblog.com"
+          aria-label="Your blog's address"
           aria-invalid={error !== null}
-          aria-describedby={error ? "import-error" : undefined}
+          aria-describedby={error ? "blog-error" : undefined}
           inputMode="url"
           autoCapitalize="none"
           autoComplete="off"
@@ -56,14 +46,14 @@ export function ImportForm({
         <Button
           type="submit"
           className="h-11 px-6"
-          disabled={isSubmitting || url.trim() === ""}
+          disabled={isSubmitting || address.trim() === ""}
         >
-          Import article
+          Find my posts
         </Button>
       </div>
       {error && (
         <p
-          id="import-error"
+          id="blog-error"
           role="alert"
           className="mt-2 text-sm text-destructive"
         >

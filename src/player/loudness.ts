@@ -23,11 +23,18 @@ async function measureLoudness(src: string): Promise<number[]> {
   return levels.map((level) => level / loudest);
 }
 
-/** The waveform of an episode, or null until it is known. */
-export function useLoudness(src: string, known?: number[]): number[] | null {
+/**
+ * The waveform of an episode, or null until it is known. Measuring downloads
+ * the whole audio, so it waits until `shouldMeasure`.
+ */
+export function useLoudness(
+  src: string,
+  known: number[] | undefined,
+  shouldMeasure: boolean,
+): number[] | null {
   const [measured, setMeasured] = useState<number[] | null>(null);
   useEffect(() => {
-    if (known) return;
+    if (known || !shouldMeasure) return;
     let isCurrent = true;
     measureLoudness(src).then(
       (levels) => isCurrent && setMeasured(levels),
@@ -37,6 +44,6 @@ export function useLoudness(src: string, known?: number[]): number[] | null {
     return () => {
       isCurrent = false;
     };
-  }, [src, known]);
+  }, [src, known, shouldMeasure]);
   return known ?? measured;
 }

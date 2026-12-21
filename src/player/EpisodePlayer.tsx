@@ -22,11 +22,19 @@ export type PlayableEpisode = {
   levels?: number[];
 };
 
-export function EpisodePlayer({ episode }: { episode: PlayableEpisode }) {
+export function EpisodePlayer({
+  episode,
+  isEmbedded = false,
+}: {
+  episode: PlayableEpisode;
+  /** Smaller, without a transcript, and light on the page around it. */
+  isEmbedded?: boolean;
+}) {
   const { title, src, language, duration, turns, turnStarts } = episode;
   const player = usePlayer(duration);
-  const levels = useLoudness(src, episode.levels);
   const { time } = player;
+  const hasStarted = player.isPlaying || time > 0;
+  const levels = useLoudness(src, episode.levels, !isEmbedded || hasStarted);
 
   const currentIndex = turnStarts ? indexAt(turnStarts, time) : null;
   return (
@@ -34,6 +42,7 @@ export function EpisodePlayer({ episode }: { episode: PlayableEpisode }) {
       <audio ref={player.audioRef} src={src} preload="metadata" />
       <Waveform
         levels={levels}
+        className={isEmbedded ? "h-14" : "h-20 sm:h-28"}
         duration={duration}
         time={time}
         onSeek={player.seek}
@@ -42,7 +51,12 @@ export function EpisodePlayer({ episode }: { episode: PlayableEpisode }) {
         }
       />
 
-      <div className="mt-5 flex items-center gap-2 sm:gap-3">
+      <div
+        className={cn(
+          "flex items-center gap-2 sm:gap-3",
+          isEmbedded ? "mt-3" : "mt-5",
+        )}
+      >
         <button
           type="button"
           onClick={player.toggle}
@@ -96,6 +110,7 @@ export function EpisodePlayer({ episode }: { episode: PlayableEpisode }) {
       )}
       {turnStarts && currentIndex !== null && (
         <Caption
+          isSmall={isEmbedded}
           language={language}
           turn={turns[currentIndex]}
           progress={
@@ -105,13 +120,15 @@ export function EpisodePlayer({ episode }: { episode: PlayableEpisode }) {
           }
         />
       )}
-      <Transcript
-        language={language}
-        turns={turns}
-        turnStarts={turnStarts}
-        currentIndex={time > 0 ? currentIndex : null}
-        onPlayFrom={player.playFrom}
-      />
+      {!isEmbedded && (
+        <Transcript
+          language={language}
+          turns={turns}
+          turnStarts={turnStarts}
+          currentIndex={time > 0 ? currentIndex : null}
+          onPlayFrom={player.playFrom}
+        />
+      )}
     </div>
   );
 }
@@ -120,17 +137,19 @@ function Caption({
   language,
   turn,
   progress,
+  isSmall,
 }: {
   language: EpisodeLanguage;
   turn: ScriptTurn;
   progress: number;
+  isSmall: boolean;
 }) {
   return (
     // Screen readers have the transcript; this would interrupt the audio.
     <div
       aria-hidden="true"
       lang={language}
-      className="mt-6 min-h-28 sm:min-h-24"
+      className={isSmall ? "mt-3" : "mt-6 min-h-28 sm:min-h-24"}
     >
       <p
         className={cn(
@@ -140,7 +159,14 @@ function Caption({
       >
         {LANGUAGES[language][turn.speaker].name}
       </p>
-      <p className="mt-1 max-w-3xl text-pretty font-serif text-xl leading-snug sm:text-2xl sm:leading-snug">
+      <p
+        className={cn(
+          "mt-1 max-w-3xl text-pretty font-serif leading-snug",
+          isSmall
+            ? "line-clamp-3 text-lg leading-snug"
+            : "text-xl leading-snug sm:text-2xl sm:leading-snug",
+        )}
+      >
         {sentenceAt(turn.text, progress)}
       </p>
     </div>

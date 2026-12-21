@@ -1,39 +1,43 @@
-import { ArticleList } from "@/articles/ArticleList";
-import { ImportForm } from "@/articles/ImportForm";
+import { BlogForm } from "@/blog/BlogForm";
+import { EpisodeRow } from "@/episodes/EpisodeRow";
 import { DEMO_EPISODE, DEMO_SOURCE } from "@/home/demoEpisode";
 import { EpisodePlayer } from "@/player/EpisodePlayer";
+import { Navigate } from "@/useRoute";
+import { useQuery } from "convex/react";
+import { api } from "../../convex/_generated/api";
 
 const STEPS = [
   {
-    title: "Read",
-    text: "Firecrawl opens the page and returns the article as clean text, without the menus and ads around it.",
+    title: "Find",
+    text: "Firecrawl maps your blog and lists its posts. You pick up to three.",
   },
   {
     title: "Write",
-    text: "A language model turns the article into a script for two hosts, and is told to add no facts of its own.",
+    text: "Each post is read in full and rewritten as a conversation for two hosts, told to add no facts of its own.",
   },
   {
     title: "Record",
-    text: "AssemblyAI gives each host a voice in the language you pick, one turn at a time.",
+    text: "AssemblyAI gives each host a voice in the language you choose.",
+  },
+  {
+    title: "Embed",
+    text: "Paste one line of HTML into the post, and readers can listen right there.",
   },
 ];
 
-export function Home({
-  onOpenArticle,
-}: {
-  onOpenArticle: (id: string) => void;
-}) {
+export function Home({ navigate }: { navigate: Navigate }) {
   return (
     <>
       <section className="container pb-14 pt-16 sm:pb-20 sm:pt-28">
         <h1 className="max-w-4xl text-balance text-[2.5rem] font-semibold leading-[1.02] tracking-tighter sm:text-7xl">
-          Turn a blog post into something people listen to
+          Give your blog a podcast
         </h1>
         <p className="mt-6 max-w-xl text-pretty text-lg text-muted-foreground">
-          Paste a link. Two AI hosts talk the post through in about five
-          minutes, in English, Spanish, French or German.
+          Paste your blog's address and pick up to three posts. Each one becomes
+          a five-minute conversation between two AI hosts, ready to embed where
+          your readers already are.
         </p>
-        <ImportForm onImported={onOpenArticle} />
+        <BlogForm onFound={(id) => navigate({ page: "blog", id })} />
       </section>
 
       <section aria-labelledby="demo-heading" className="border-y bg-muted/40">
@@ -45,7 +49,7 @@ export function Home({
             {DEMO_EPISODE.title}
           </h2>
           <p className="mb-8 mt-2 max-w-2xl text-pretty text-muted-foreground">
-            An episode made with aonicast from{" "}
+            What a reader would hear. aonicast made this from{" "}
             <a
               href={DEMO_SOURCE.url}
               target="_blank"
@@ -69,9 +73,9 @@ export function Home({
           id="steps-heading"
           className="text-2xl font-semibold tracking-tight"
         >
-          From link to episode
+          From blog to podcast
         </h2>
-        <ol className="mt-8 grid gap-8 sm:grid-cols-3 sm:gap-10">
+        <ol className="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map(({ title, text }) => (
             <li key={title} className="border-t border-foreground pt-4">
               <h3 className="font-medium">{title}</h3>
@@ -80,12 +84,38 @@ export function Home({
           ))}
         </ol>
         <p className="mt-10 max-w-2xl text-pretty text-muted-foreground">
-          Convex runs all three, retries a step that fails, stores the audio and
+          Convex runs every step, retries one that fails, keeps the audio and
           shows you the progress live.
         </p>
       </section>
 
-      <ArticleList onOpen={onOpenArticle} />
+      <RecentEpisodes navigate={navigate} />
     </>
+  );
+}
+
+/** Renders nothing until there is at least one episode. */
+function RecentEpisodes({ navigate }: { navigate: Navigate }) {
+  const episodes = useQuery(api.episodes.listRecent);
+  if (!episodes?.length) return null;
+  return (
+    <section
+      aria-labelledby="recent-heading"
+      className="container pb-20 sm:pb-28"
+    >
+      <h2 id="recent-heading" className="text-2xl font-semibold tracking-tight">
+        Latest episodes
+      </h2>
+      <ul className="mt-6 divide-y border-y">
+        {episodes.map((episode) => (
+          <EpisodeRow
+            key={episode._id}
+            episode={episode}
+            navigate={navigate}
+            showSite
+          />
+        ))}
+      </ul>
+    </section>
   );
 }

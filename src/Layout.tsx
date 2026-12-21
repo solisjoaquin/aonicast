@@ -1,33 +1,30 @@
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { RouteLink } from "@/components/RouteLink";
+import { Navigate } from "@/useRoute";
 import { GitHubLogoIcon } from "@radix-ui/react-icons";
 import { ReactNode } from "react";
 
 const REPOSITORY = "https://github.com/solisjoaquin/aonicast";
 
 export function Layout({
-  onHome,
+  navigate,
   children,
 }: {
-  onHome: () => void;
+  navigate: Navigate;
   children: ReactNode;
 }) {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="border-b">
         <div className="container flex h-16 items-center gap-2">
-          <a
-            href="/"
-            onClick={(event) => {
-              // Let the browser open new tabs and windows itself.
-              if (event.metaKey || event.ctrlKey || event.shiftKey) return;
-              event.preventDefault();
-              onHome();
-            }}
+          <RouteLink
+            to={{ page: "home" }}
+            navigate={navigate}
             className="mr-auto flex items-center gap-2.5 rounded-sm text-lg font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
           >
             <Logo />
             aonicast
-          </a>
+          </RouteLink>
           <a
             href={REPOSITORY}
             target="_blank"

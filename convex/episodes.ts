@@ -17,7 +17,7 @@ import {
   query,
   QueryCtx,
 } from "./_generated/server";
-import { episodeLanguage, scriptTurn } from "./podcast";
+import { BLOG_EPISODE_LIMIT, episodeLanguage, scriptTurn } from "./podcast";
 import schema from "./schema";
 
 // AssemblyAI's free plan allows 50 speech requests a minute. Few parallel steps
@@ -26,24 +26,35 @@ const workflow = new WorkflowManager(components.workflow, {
   workpoolOptions: {
     maxParallelism: 3,
     retryActionsByDefault: true,
-    defaultRetryBehavior: { maxAttempts: 4, initialBackoffMs: 5_000, base: 2 },
+    defaultRetryBehavior: { maxAttempts: 5, initialBackoffMs: 5_000, base: 2 },
   },
 });
 
 // Each episode costs real money and there is no sign-in yet, so the limits are
 // shared by everyone using the deployment.
 const rateLimiter = new RateLimiter(components.rateLimiter, {
-  generateEpisode: {
+  makeEpisode: {
     kind: "token bucket",
-    rate: 2,
+    rate: 6,
     period: MINUTE,
-    capacity: 2,
+    capacity: 6,
   },
-  generateEpisodeDaily: {
-    kind: "fixed window",
-    rate: 20,
-    period: 24 * HOUR,
-  },
+  makeEpisodeDaily: { kind: "fixed window", rate: 45, period: 24 * HOUR },
+});
+
+/** What a list of episodes shows about each one. */
+export const vEpisodeSummary = v.object({
+  _id: v.id("episodes"),
+  articleId: v.id("articles"),
+  articleTitle: v.string(),
+  articleUrl: v.string(),
+  language: episodeLanguage,
+  status: schema.tables.episodes.validator.fields.status,
+  title: v.optional(v.string()),
+  error: v.optional(v.string()),
+  durationSeconds: v.optional(v.number()),
+  turnCount: v.number(),
+  recordedTurns: v.number(),
 });
 
 export const get = query({
@@ -62,13 +73,9 @@ export const get = query({
   handler: async (ctx, { articleId, language }) => {
     const episode = await findEpisode(ctx, articleId, language);
     if (episode === null) return null;
-    const recordedTurns =
-      episode.status === "recording"
-        ? (await getClips(ctx, episode._id)).length
-        : 0;
     return {
       episode,
-      recordedTurns,
+      recordedTurns: await countRecordedTurns(ctx, episode),
       audioUrl: episode.audioId
         ? await ctx.storage.getUrl(episode.audioId)
         : null,
@@ -76,35 +83,124 @@ export const get = query({
   },
 });
 
-/** Starts an episode, unless this one is already done or under way. */
+/** The latest finished episodes. */
+export const listRecent = query({
+  args: {},
+  returns: v.array(vEpisodeSummary),
+  handler: async (ctx) => {
+    const episodes = await ctx.db
+      .query("episodes")
+      .withIndex("by_status", (q) => q.eq("status", "ready"))
+      .order("desc")
+      .take(6);
+    return await Promise.all(episodes.map((e) => summarize(ctx, e)));
+  },
+});
+
+/** What the player needs on someone else's page. Takes the id as plain text. */
+export const getForEmbed = query({
+  args: { episodeId: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({
+      title: v.string(),
+      language: episodeLanguage,
+      durationSeconds: v.number(),
+      turns: v.array(scriptTurn),
+      turnStarts: v.optional(v.array(v.number())),
+      audioUrl: v.string(),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const episodeId = ctx.db.normalizeId("episodes", args.episodeId);
+    if (episodeId === null) return null;
+    const episode = await ctx.db.get("episodes", episodeId);
+    const audioUrl = episode?.audioId
+      ? await ctx.storage.getUrl(episode.audioId)
+      : null;
+    if (episode === null || audioUrl === null) return null;
+    const { title = "Episode", language, turns = [], turnStarts } = episode;
+    const { durationSeconds = 0 } = episode;
+    return { title, language, turns, turnStarts, durationSeconds, audioUrl };
+  },
+});
+
+/** Makes an article's episode in one more language, or retries a failed one. */
 export const generate = mutation({
   args: { articleId: v.id("articles"), language: episodeLanguage },
-  returns: v.id("episodes"),
+  returns: v.null(),
   handler: async (ctx, { articleId, language }) => {
     const article = await ctx.db.get("articles", articleId);
-    if (article?.status !== "ready") {
-      throw new ConvexError("Import the article before making an episode.");
-    }
-    const existing = await findEpisode(ctx, articleId, language);
-    if (existing !== null && existing.status !== "failed") return existing._id;
+    if (article === null) throw new ConvexError("This post no longer exists.");
+    // Every episode of an article counts for the blog that first chose it.
+    const sibling = await ctx.db
+      .query("episodes")
+      .withIndex("by_article_and_language", (q) => q.eq("articleId", articleId))
+      .first();
+    await createEpisodes(ctx, {
+      articles: [article],
+      language,
+      blogId: sibling?.blogId,
+    });
+    return null;
+  },
+});
 
-    const { ok, retryAfter } = await rateLimiter.limit(ctx, "generateEpisode");
-    if (!ok) {
-      const seconds = Math.ceil(retryAfter / 1000);
-      throw new ConvexError(`Too many episodes. Try again in ${seconds}s.`);
+/**
+ * Starts the episodes that aren't done or under way yet. All of them start, or
+ * none does.
+ */
+export async function createEpisodes(
+  ctx: MutationCtx,
+  {
+    articles,
+    language,
+    blogId,
+  }: {
+    articles: Doc<"articles">[];
+    language: Doc<"episodes">["language"];
+    blogId?: Id<"blogs">;
+  },
+) {
+  const missing: { articleId: Id<"articles">; failed?: Id<"episodes"> }[] = [];
+  for (const { _id: articleId } of articles) {
+    const existing = await findEpisode(ctx, articleId, language);
+    if (existing === null || existing.status === "failed") {
+      missing.push({ articleId, failed: existing?._id });
+    } else if (existing.blogId === undefined && blogId !== undefined) {
+      await ctx.db.patch("episodes", existing._id, { blogId });
     }
-    const daily = await rateLimiter.limit(ctx, "generateEpisodeDaily");
-    if (!daily.ok) {
+  }
+  if (missing.length === 0) return;
+
+  if (blogId !== undefined) {
+    const left = BLOG_EPISODE_LIMIT - (await countBlogEpisodes(ctx, blogId));
+    if (missing.length > left) {
       throw new ConvexError(
-        "Today's episode limit is used up. Try again later.",
+        left > 0
+          ? `This blog can only have ${left} more.`
+          : `This blog already has its ${BLOG_EPISODE_LIMIT} episodes.`,
       );
     }
+  }
+  const count = missing.length;
+  const minute = await rateLimiter.limit(ctx, "makeEpisode", { count });
+  if (!minute.ok) {
+    const seconds = Math.ceil(minute.retryAfter / 1000);
+    throw new ConvexError(`Too many episodes. Try again in ${seconds}s.`);
+  }
+  const daily = await rateLimiter.limit(ctx, "makeEpisodeDaily", { count });
+  if (!daily.ok) {
+    throw new ConvexError("Today's episode limit is used up. Try tomorrow.");
+  }
 
-    if (existing !== null) await ctx.db.delete("episodes", existing._id);
+  for (const { articleId, failed } of missing) {
+    if (failed) await ctx.db.delete("episodes", failed);
     const episodeId = await ctx.db.insert("episodes", {
       articleId,
+      blogId,
       language,
-      status: "writing",
+      status: "reading",
     });
     await start(
       ctx,
@@ -112,9 +208,53 @@ export const generate = mutation({
       { episodeId },
       { onComplete: internal.episodes.finish, context: { episodeId } },
     );
-    return episodeId;
-  },
-});
+  }
+}
+
+/** Failed episodes don't count, so a blog can replace them. */
+export async function countBlogEpisodes(ctx: QueryCtx, blogId: Id<"blogs">) {
+  const episodes = await getBlogEpisodes(ctx, blogId);
+  return episodes.filter(({ status }) => status !== "failed").length;
+}
+
+export async function summarizeBlogEpisodes(
+  ctx: QueryCtx,
+  blogId: Id<"blogs">,
+) {
+  const episodes = await getBlogEpisodes(ctx, blogId);
+  return await Promise.all(episodes.map((e) => summarize(ctx, e)));
+}
+
+async function getBlogEpisodes(ctx: QueryCtx, blogId: Id<"blogs">) {
+  return await ctx.db
+    .query("episodes")
+    .withIndex("by_blog", (q) => q.eq("blogId", blogId))
+    .order("desc")
+    .take(50);
+}
+
+async function summarize(ctx: QueryCtx, episode: Doc<"episodes">) {
+  const { _id, articleId, language, status, title, error } = episode;
+  const article = (await ctx.db.get("articles", articleId))!;
+  return {
+    _id,
+    articleId,
+    articleTitle: article.title ?? article.url,
+    articleUrl: article.url,
+    language,
+    status,
+    title,
+    error,
+    durationSeconds: episode.durationSeconds,
+    turnCount: episode.turns?.length ?? 0,
+    recordedTurns: await countRecordedTurns(ctx, episode),
+  };
+}
+
+async function countRecordedTurns(ctx: QueryCtx, episode: Doc<"episodes">) {
+  if (episode.status !== "recording") return 0;
+  return (await getClips(ctx, episode._id)).length;
+}
 
 export const produce = workflow
   .define({
@@ -122,13 +262,15 @@ export const produce = workflow
     returns: v.null(),
   })
   .handler(async (step, { episodeId }): Promise<null> => {
-    const script = await step.runAction(internal.openai.writeScript, {
-      episodeId,
-    });
-    if (script.error !== null) {
+    for (const prepare of [
+      internal.firecrawl.readArticle,
+      internal.openai.writeScript,
+    ]) {
+      const { error } = await step.runAction(prepare, { episodeId });
+      if (error === null) continue;
       await step.runMutation(internal.episodes.markFailed, {
         episodeId,
-        error: script.error,
+        error,
       });
       return null;
     }
@@ -189,7 +331,28 @@ export const markFailed = internalMutation({
   },
 });
 
-export const getSource = internalQuery({
+/** The article an episode still has to read, or null if its text is here. */
+export const getUnreadArticle = internalQuery({
+  args: { episodeId: v.id("episodes") },
+  returns: v.union(
+    v.null(),
+    v.object({ articleId: v.id("articles"), url: v.string() }),
+  ),
+  handler: async (ctx, { episodeId }) => {
+    const { articleId } = await getEpisode(ctx, episodeId);
+    const body = await ctx.db
+      .query("articleBodies")
+      .withIndex("by_article", (q) => q.eq("articleId", articleId))
+      .unique();
+    if (body !== null) return null;
+    const article = await ctx.db.get("articles", articleId);
+    if (article === null) throw new Error(`No article ${articleId}`);
+    return { articleId, url: article.url };
+  },
+});
+
+/** Moves an episode on to writing and returns what the script is about. */
+export const startWriting = internalMutation({
   args: { episodeId: v.id("episodes") },
   returns: v.object({
     language: episodeLanguage,
@@ -199,6 +362,7 @@ export const getSource = internalQuery({
   }),
   handler: async (ctx, { episodeId }) => {
     const { articleId, language } = await getEpisode(ctx, episodeId);
+    await ctx.db.patch("episodes", episodeId, { status: "writing" });
     const article = await ctx.db.get("articles", articleId);
     const body = await ctx.db
       .query("articleBodies")

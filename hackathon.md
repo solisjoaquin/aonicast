@@ -2,7 +2,7 @@
 
 - **Project:** aonicast
 - **Event:** Build Break
-- **What it does:** Turns a blog post into a five-minute podcast episode: import a URL, then two AI hosts talk through the article in English, Spanish, French or German.
+- **What it does:** Gives a blog a podcast: paste its address, pick up to three posts, and get a five-minute conversation between two AI hosts about each one, with a player to embed in the post.
 - **Live app:** https://joyous-cuttlefish-571.convex.site
 - **Repo:** https://github.com/solisjoaquin/aonicast
 - **Frontend:** Convex static hosting
@@ -13,12 +13,12 @@
 - **Auth:** none
 - **AI models:** gpt-6.1-terra (OpenAI), AssemblyAI text-to-speech (default model)
 - **Started:** 2026-12-21T05:23:27Z
-- **Last updated:** 2026-12-21T06:38:47Z
+- **Last updated:** 2026-12-21T07:10:16Z
 
 ## Partner evidence
 
 - **Convex:** schema, realtime queries, durable episode workflow, file storage for audio, rate limiting, static hosting (`convex/schema.ts`, `convex/episodes.ts`, `convex/articles.ts`, `convex/convex.config.ts`)
-- **Firecrawl:** extracts article text and metadata from a blog post URL (`convex/firecrawl.ts`)
+- **Firecrawl:** map lists a blog's posts and scrape reads the ones that are picked (`convex/firecrawl.ts`, `convex/blogPosts.ts`)
 - **AssemblyAI:** text-to-speech records both hosts of each episode (`convex/assemblyai.ts`, `convex/podcast.ts`)
 
 ## Log
@@ -52,10 +52,19 @@ and episodes are rate limited. Convex features: workflow component, actions,
 file storage (`convex/episodes.ts`, `convex/assemblyai.ts`,
 `src/episodes/EpisodePanel.tsx`).
 
-### 2026-12-21 - working tree
+### 2026-12-21 - fd5a83a
 Moved script writing to OpenAI and made the first full episodes on the dev
 deployment. Redesigned the site and replaced the browser's audio player with one
 that colors the waveform by speaker, shows live captions and jumps to any turn.
 The home page plays a real episode as a demo, and each article has its own link.
 Added backend tests that run the workflow with mocked providers
 (`convex/openai.ts`, `src/player/`, `src/home/`, `tests/`).
+
+### 2026-12-21 - working tree
+Turned the app into a tool for people who write blogs. Paste a blog's address
+and Firecrawl's map lists its posts; pick up to three and each becomes an
+episode, with live progress. Reading the post is now a step of the workflow, so
+only chosen posts are scraped. Every episode has a player to embed in the post.
+Limits are three episodes per blog and 45 a day. Checked with mocked providers;
+not yet run with real keys (`convex/blogs.ts`, `convex/blogPosts.ts`,
+`src/blog/`, `src/embed/`).

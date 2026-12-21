@@ -1,5 +1,8 @@
 import { Infer, v } from "convex/values";
 
+/** How many episodes a blog can have while the app has no accounts. */
+export const BLOG_EPISODE_LIMIT = 3;
+
 export const episodeLanguage = v.union(
   v.literal("en"),
   v.literal("es"),

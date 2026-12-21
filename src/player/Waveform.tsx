@@ -4,6 +4,8 @@ import { BAR_COUNT } from "@/player/loudness";
 import { ScriptTurn } from "../../convex/podcast";
 
 const QUIET = 0.08;
+/** The height of every bar while the audio hasn't been measured. */
+const UNKNOWN = 0.35;
 
 /** The episode as bars, colored by who is speaking. Drag it to seek. */
 export function Waveform({
@@ -12,15 +14,22 @@ export function Waveform({
   time,
   speakerAt,
   onSeek,
+  className,
 }: {
   levels: number[] | null;
   duration: number;
   time: number;
   speakerAt: (seconds: number) => ScriptTurn["speaker"] | null;
   onSeek: (seconds: number) => void;
+  className?: string;
 }) {
   return (
-    <div className="relative h-20 rounded-sm outline-2 outline-offset-8 outline-ring has-[:focus-visible]:outline sm:h-28">
+    <div
+      className={cn(
+        "relative rounded-sm outline-2 outline-offset-8 outline-ring has-[:focus-visible]:outline",
+        className,
+      )}
+    >
       <svg
         viewBox={`0 0 ${BAR_COUNT} 100`}
         preserveAspectRatio="none"
@@ -28,7 +37,7 @@ export function Waveform({
         className="h-full w-full"
       >
         {Array.from({ length: BAR_COUNT }, (_, bar) => {
-          const height = Math.max(levels?.[bar] ?? 0, QUIET) * 100;
+          const height = Math.max(levels?.[bar] ?? UNKNOWN, QUIET) * 100;
           const start = (bar / BAR_COUNT) * duration;
           return (
             <rect

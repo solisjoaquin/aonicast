@@ -1,9 +1,12 @@
 import { Button } from "@/components/ui/button";
+import { EmbedCode } from "@/episodes/EmbedCode";
+import { EpisodeProgress } from "@/episodes/EpisodeProgress";
+import { LanguageSelect } from "@/episodes/LanguageSelect";
+import { messageOf } from "@/lib/errors";
 import { EpisodePlayer } from "@/player/EpisodePlayer";
 import { Transcript } from "@/player/Transcript";
 import { useMutation, useQuery } from "convex/react";
-import { ConvexError } from "convex/values";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { Doc } from "../../convex/_generated/dataModel";
 import {
@@ -12,12 +15,14 @@ import {
   toEpisodeLanguage,
 } from "../../convex/podcast";
 
-const LANGUAGE_CODES = Object.keys(LANGUAGES) as EpisodeLanguage[];
-
-export function EpisodePanel({ article }: { article: Doc<"articles"> }) {
-  const [language, setLanguage] = useState(() =>
-    toEpisodeLanguage(article.language),
-  );
+export function EpisodePanel({
+  article,
+  initialLanguage = toEpisodeLanguage(article.language),
+}: {
+  article: Doc<"articles">;
+  initialLanguage?: EpisodeLanguage;
+}) {
+  const [language, setLanguage] = useState(initialLanguage);
   const [error, setError] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
   const generate = useMutation(api.episodes.generate);
@@ -25,7 +30,6 @@ export function EpisodePanel({ article }: { article: Doc<"articles"> }) {
     articleId: article._id,
     language,
   });
-  const languageId = useId();
 
   const start = async () => {
     setError(null);
@@ -33,11 +37,7 @@ export function EpisodePanel({ article }: { article: Doc<"articles"> }) {
     try {
       await generate({ articleId: article._id, language });
     } catch (error) {
-      setError(
-        error instanceof ConvexError && typeof error.data === "string"
-          ? error.data
-          : "The episode couldn't start. Try again.",
-      );
+      setError(messageOf(error, "The episode couldn't start. Try again."));
     } finally {
       setIsStarting(false);
     }
@@ -47,51 +47,34 @@ export function EpisodePanel({ article }: { article: Doc<"articles"> }) {
   const canGenerate = result === null || episode?.status === "failed";
   const problem = error ?? episode?.error;
   return (
-    <section
-      aria-labelledby={`${languageId}-heading`}
-      className="mt-10 border-t pt-8"
-    >
+    <section aria-labelledby="episode-heading" className="mt-10 border-t pt-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2
-          id={`${languageId}-heading`}
+          id="episode-heading"
           className="text-2xl font-semibold tracking-tight"
         >
           {episode?.title ?? "Podcast episode"}
         </h2>
-        <div className="flex items-center gap-2 text-sm">
-          <label htmlFor={languageId} className="text-muted-foreground">
-            Language
-          </label>
-          <select
-            id={languageId}
-            value={language}
-            onChange={(event) => {
-              setLanguage(event.target.value as EpisodeLanguage);
-              setError(null);
-            }}
-            className="h-9 rounded-md border bg-background px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {LANGUAGE_CODES.map((code) => (
-              <option key={code} value={code}>
-                {LANGUAGES[code].label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <LanguageSelect
+          value={language}
+          onChange={(next) => {
+            setLanguage(next);
+            setError(null);
+          }}
+        />
       </div>
 
       {canGenerate && (
         <div className="mt-3">
-          {!problem && (
+          {problem ? (
+            <p role="alert" className="text-destructive">
+              {problem}
+            </p>
+          ) : (
             <p className="text-muted-foreground">
               {LANGUAGES[language].host.name} and{" "}
-              {LANGUAGES[language].cohost.name} talk through this article in
-              about five minutes.
-            </p>
-          )}
-          {problem && (
-            <p role="alert" className="text-sm text-destructive">
-              {problem}
+              {LANGUAGES[language].cohost.name} talk through this post in about
+              five minutes.
             </p>
           )}
           <Button
@@ -99,16 +82,12 @@ export function EpisodePanel({ article }: { article: Doc<"articles"> }) {
             onClick={() => void start()}
             disabled={isStarting}
           >
-            {episode ? "Try again" : "Generate episode"}
+            {episode ? "Try again" : "Make episode"}
           </Button>
         </div>
       )}
-      {result && episode && (
-        <EpisodeBody
-          episode={episode}
-          recordedTurns={result.recordedTurns}
-          audioUrl={result.audioUrl}
-        />
+      {result && !canGenerate && (
+        <EpisodeBody key={result.episode._id} {...result} />
       )}
     </section>
   );
@@ -124,38 +103,19 @@ function EpisodeBody({
   audioUrl: string | null;
 }) {
   const { status, language, title = "Episode", turns = [] } = episode;
-  if (status === "failed") return null;
-  if (status === "writing") {
-    return (
-      <p role="status" className="mt-3 text-muted-foreground">
-        Writing the script…
-      </p>
-    );
-  }
-  if (status === "recording") {
+  if (status !== "ready") {
     return (
       <div className="mt-3">
-        <p role="status" className="text-muted-foreground">
-          {recordedTurns < turns.length
-            ? "Recording the voices…"
-            : "Putting the episode together…"}
-        </p>
-        <div
-          role="progressbar"
-          aria-label="Recorded turns"
-          aria-valuenow={recordedTurns}
-          aria-valuemin={0}
-          aria-valuemax={turns.length}
-          className="mt-4 h-1 overflow-hidden bg-border"
-        >
-          <div
-            className="h-full bg-foreground transition-[width]"
-            style={{ width: `${(recordedTurns / turns.length) * 100}%` }}
-          />
-        </div>
-        <div className="mt-8">
-          <Transcript language={language} turns={turns} />
-        </div>
+        <EpisodeProgress
+          status={status}
+          recordedTurns={recordedTurns}
+          turnCount={turns.length}
+        />
+        {turns.length > 0 && (
+          <div className="mt-8">
+            <Transcript language={language} turns={turns} />
+          </div>
+        )}
       </div>
     );
   }
@@ -163,7 +123,6 @@ function EpisodeBody({
   return (
     <div className="mt-8">
       <EpisodePlayer
-        key={episode._id}
         episode={{
           title,
           src: audioUrl,
@@ -174,9 +133,9 @@ function EpisodeBody({
         }}
       />
       <p className="mt-6 text-sm text-muted-foreground">
-        Script and voices are AI, made from this article. The author isn't
-        involved.
+        The script and the voices are AI.
       </p>
+      <EmbedCode episodeId={episode._id} title={title} />
     </div>
   );
 }

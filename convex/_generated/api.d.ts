@@ -12,6 +12,8 @@ import type * as apiCall from "../apiCall.js";
 import type * as articleText from "../articleText.js";
 import type * as articles from "../articles.js";
 import type * as assemblyai from "../assemblyai.js";
+import type * as blogPosts from "../blogPosts.js";
+import type * as blogs from "../blogs.js";
 import type * as episodes from "../episodes.js";
 import type * as firecrawl from "../firecrawl.js";
 import type * as openai from "../openai.js";
@@ -28,6 +30,8 @@ declare const fullApi: ApiFromModules<{
   articleText: typeof articleText;
   articles: typeof articles;
   assemblyai: typeof assemblyai;
+  blogPosts: typeof blogPosts;
+  blogs: typeof blogs;
   episodes: typeof episodes;
   firecrawl: typeof firecrawl;
   openai: typeof openai;

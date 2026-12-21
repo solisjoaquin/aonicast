@@ -22,7 +22,7 @@ export const writeScript = internalAction({
   returns: stepResult,
   handler: async (ctx, { episodeId }) =>
     await asStepResult(async () => {
-      const source = await ctx.runQuery(internal.episodes.getSource, {
+      const source = await ctx.runMutation(internal.episodes.startWriting, {
         episodeId,
       });
       const script = await requestScript(source);

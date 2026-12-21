@@ -2,99 +2,101 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { env, internalAction } from "./_generated/server";
 import {
+  asStepResult,
+  callProvider,
+  PermanentError,
+  stepResult,
+} from "./apiCall";
+import {
   countWords,
   firstText,
   withoutImages,
   withoutTitleHeading,
 } from "./articleText";
+import { pickPosts } from "./blogPosts";
 
-const SCRAPE_URL = "https://api.firecrawl.dev/v2/scrape";
+const API_URL = "https://api.firecrawl.dev/v2";
+// A map costs one credit however many pages it returns.
+const MAX_PAGES = 1_000;
 const MIN_WORDS = 50;
 const MAX_CHARS = 200_000;
 
-type ScrapeResponse = {
-  success?: boolean;
-  data?: { markdown?: string; metadata?: Record<string, unknown> };
-};
-
-/** An error whose message is safe and useful to show in the app. */
-class ImportError extends Error {}
-
-export const scrapeArticle = internalAction({
+/** Lists a blog's posts with Firecrawl's map, without opening any of them. */
+export const findPosts = internalAction({
   args: {
-    articleId: v.id("articles"),
+    blogId: v.id("blogs"),
+    key: v.string(),
     url: v.string(),
     startedAt: v.number(),
   },
   returns: v.null(),
-  handler: async (ctx, { articleId, url, startedAt }) => {
+  handler: async (ctx, { blogId, key, url, startedAt }) => {
     try {
-      const article = await scrape(url);
-      await ctx.runMutation(internal.articles.saveImported, {
-        articleId,
+      const { links = [] } = await callFirecrawl<{
+        links?: { url: string; title?: string }[];
+      }>("map", { url, limit: MAX_PAGES, sitemap: "include" });
+      await ctx.runMutation(internal.blogs.savePosts, {
+        blogId,
         startedAt,
-        ...article,
+        posts: pickPosts(links, key),
       });
     } catch (error) {
-      console.error("Article import failed:", error);
-      await ctx.runMutation(internal.articles.markFailed, {
-        articleId,
+      console.error("Finding posts failed:", error);
+      await ctx.runMutation(internal.blogs.markFailed, {
+        blogId,
         startedAt,
         error:
-          error instanceof ImportError
+          error instanceof PermanentError
             ? error.message
-            : "Something went wrong while importing this page. Try again.",
+            : "Something went wrong while looking for posts. Try again.",
       });
     }
     return null;
   },
 });
 
-async function scrape(url: string) {
-  if (!env.FIRECRAWL_API_KEY) {
-    throw new ImportError(
-      "FIRECRAWL_API_KEY is not set on this Convex deployment.",
-    );
-  }
-
-  const response = await fetch(SCRAPE_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env.FIRECRAWL_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      url,
-      formats: ["markdown"],
-      onlyMainContent: true,
-      timeout: 60_000,
+/** Reads an episode's article with Firecrawl's scrape, the first time only. */
+export const readArticle = internalAction({
+  args: { episodeId: v.id("episodes") },
+  returns: stepResult,
+  handler: async (ctx, { episodeId }) =>
+    await asStepResult(async () => {
+      const unread = await ctx.runQuery(internal.episodes.getUnreadArticle, {
+        episodeId,
+      });
+      if (unread === null) return;
+      await ctx.runMutation(internal.articles.saveText, {
+        articleId: unread.articleId,
+        ...(await scrape(unread.url)),
+      });
     }),
-    signal: AbortSignal.timeout(90_000),
-  });
-  if (!response.ok) {
-    console.error(
-      "Firecrawl responded",
-      response.status,
-      await response.text(),
-    );
-    throw new ImportError(messageForStatus(response.status));
-  }
+});
 
-  const { success, data } = (await response.json()) as ScrapeResponse;
+async function scrape(url: string) {
+  const { data } = await callFirecrawl<{
+    data?: { markdown?: string; metadata?: Record<string, unknown> };
+  }>("scrape", {
+    url,
+    formats: ["markdown"],
+    onlyMainContent: true,
+    timeout: 60_000,
+  });
   const metadata = data?.metadata ?? {};
   // Firecrawl succeeds even when the page itself is a 404 or an error page.
   const pageStatus = metadata.statusCode;
   if (typeof pageStatus === "number" && pageStatus >= 400) {
-    throw new ImportError(`The site answered with an error (${pageStatus}).`);
+    throw new PermanentError(
+      `The post's page answered with an error (${pageStatus}).`,
+    );
   }
 
   const markdown = withoutImages(data?.markdown ?? "");
   const wordCount = countWords(markdown);
-  if (!success || wordCount < MIN_WORDS) {
-    throw new ImportError("No article text was found on this page.");
+  if (wordCount < MIN_WORDS) {
+    throw new PermanentError("This page has no text to talk about.");
   }
   if (markdown.length > MAX_CHARS) {
-    throw new ImportError("This page is too long to turn into an episode.");
+    throw new PermanentError("This page is too long to turn into an episode.");
   }
 
   const title =
@@ -110,19 +112,19 @@ async function scrape(url: string) {
   };
 }
 
-function messageForStatus(status: number): string {
-  switch (status) {
-    case 401:
-      return "Firecrawl rejected the API key.";
-    case 402:
-      return "The Firecrawl account is out of credits.";
-    case 403:
-      return "Firecrawl can't import this site.";
-    case 408:
-      return "The page took too long to load. Try again.";
-    case 429:
-      return "Firecrawl is rate limiting requests. Try again in a minute.";
-    default:
-      return `Firecrawl couldn't read this page (${status}).`;
+async function callFirecrawl<Result>(
+  endpoint: "map" | "scrape",
+  body: object,
+): Promise<Result> {
+  if (!env.FIRECRAWL_API_KEY) {
+    throw new PermanentError(
+      "FIRECRAWL_API_KEY is not set on this Convex deployment.",
+    );
   }
+  const response = await callProvider("Firecrawl", {
+    url: `${API_URL}/${endpoint}`,
+    authorization: `Bearer ${env.FIRECRAWL_API_KEY}`,
+    body,
+  });
+  return (await response.json()) as Result;
 }

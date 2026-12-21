@@ -6,32 +6,15 @@ import { EpisodeLanguage, toEpisodeLanguage } from "../convex/podcast";
 import {
   ApiRequest,
   Backend,
+  clip,
+  CLIP_BYTES,
   createBackend,
   json,
   mockProviders,
+  script,
   settle,
+  TURNS,
 } from "./setup";
-
-// One second of audio at the app's bit rate of 96 kbps.
-const CLIP_BYTES = 12_000;
-const TURNS = Array.from({ length: 12 }, (_, index) => ({
-  speaker: index % 2 === 0 ? "host" : "cohost",
-  text: `[laughs] This is turn ${index}.`,
-}));
-
-const script = (text = JSON.stringify({ title: "An episode", turns: TURNS })) =>
-  json({
-    status: "completed",
-    output: [
-      { type: "reasoning" },
-      { type: "message", content: [{ type: "output_text", text }] },
-    ],
-  });
-/** A clip whose bytes all hold its turn number, to check the final order. */
-const clip = ({ body }: ApiRequest) =>
-  new Response(
-    new Uint8Array(CLIP_BYTES).fill(Number(/\d+/.exec(body.text as string))),
-  );
 
 const isScriptRequest = ({ url }: ApiRequest) => url.includes("openai.com");
 
@@ -48,12 +31,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** An article that has already been read. */
 async function addArticle(backend: Backend) {
   return await backend.run(async (ctx) => {
     const articleId = await ctx.db.insert("articles", {
       url: "https://www.example.com/post",
-      status: "ready",
-      startedAt: 0,
       title: "A post",
     });
     await ctx.db.insert("articleBodies", { articleId, markdown: "Some text" });

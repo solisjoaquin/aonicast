@@ -44,3 +44,41 @@ export function mockProviders(respond: (request: ApiRequest) => Response) {
 
 export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
+
+/** A page as Firecrawl's scrape returns it. */
+export const page = (
+  markdown = "Hello world word ".repeat(60),
+  statusCode = 200,
+) =>
+  json({
+    success: true,
+    data: {
+      markdown,
+      metadata: { title: "A post", language: "en", statusCode },
+    },
+  });
+
+// One second of audio at the app's bit rate of 96 kbps.
+export const CLIP_BYTES = 12_000;
+export const TURNS = Array.from({ length: 12 }, (_, index) => ({
+  speaker: index % 2 === 0 ? "host" : "cohost",
+  text: `[laughs] This is turn ${index}.`,
+}));
+
+/** A script as OpenAI returns it. */
+export const script = (
+  text = JSON.stringify({ title: "An episode", turns: TURNS }),
+) =>
+  json({
+    status: "completed",
+    output: [
+      { type: "reasoning" },
+      { type: "message", content: [{ type: "output_text", text }] },
+    ],
+  });
+
+/** A clip whose bytes all hold its turn number, to check the final order. */
+export const clip = ({ body }: ApiRequest) =>
+  new Response(
+    new Uint8Array(CLIP_BYTES).fill(Number(/\d+/.exec(body.text as string))),
+  );

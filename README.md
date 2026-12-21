@@ -1,37 +1,43 @@
 # aonicast
 
-**Paste a link to a blog post and get a five-minute podcast about it.**
+**Give your blog a podcast, without recording anything.**
 
-aonicast reads the post, writes a conversation about it for two hosts, records
-both voices and plays the result with a transcript that follows the audio. It
-works in English, Spanish, French and German, whatever language the post is in.
+Paste your blog's address and pick up to three posts. aonicast reads each one,
+writes a conversation about it for two hosts, records both voices, and hands you
+one line of HTML that puts the player inside the post. It works in English,
+Spanish, French and German, whatever language the post is in.
 
 - **Live app:** https://joyous-cuttlefish-571.convex.site
-- **Hear it now:** the home page plays an unedited episode, no sign-up or
-  import needed
+- **Hear it now:** the home page plays an unedited episode, no sign-up needed
 - **Build log:** [hackathon.md](./hackathon.md), for
   [Build Break](https://buildbreak.sh)
 
 ## Why it exists
 
-Good writing loses to a busy day. People save articles to read later and never
-do, while they still listen to podcasts on the bus, at the gym and in the
-kitchen. Reading a post aloud doesn't fix that, because text written for the eye
-is tiring to hear. aonicast rewrites it as a conversation: one host explains,
-the other asks what a listener would ask.
+Good writing loses to a busy day. Readers save a post for later and never come
+back, while they still listen to podcasts on the bus, at the gym and in the
+kitchen. Bloggers know this, but recording a show is a second job.
 
-For a blog, that is a second way to reach readers from work already done, at
-roughly ten US cents an episode.
+Most AI audio tools serve the person who reads: they turn a document into
+something private to listen to. aonicast serves the person who **writes**. The
+episode lives on the blog, next to the post, for every visitor.
 
-## How an episode is made
+Reading a post aloud isn't enough either, because text written for the eye is
+tiring to hear. So aonicast rewrites it as a conversation: one host explains,
+the other asks what a listener would ask. An episode costs roughly ten US cents
+to make.
+
+## How it works
 
 ```mermaid
 flowchart LR
-  A[Blog post URL] --> B[Firecrawl<br/>clean article text]
-  B --> C[OpenAI<br/>two-host script]
-  C --> D[AssemblyAI<br/>one clip per turn]
-  D --> E[Convex<br/>joined MP3 and transcript]
-  E --> F[Player updates live]
+  A[Blog address] --> B[Firecrawl map<br/>list of posts]
+  B --> C{Pick up to 3}
+  C --> D[Firecrawl scrape<br/>clean text]
+  D --> E[OpenAI<br/>two-host script]
+  E --> F[AssemblyAI<br/>one clip per turn]
+  F --> G[Convex<br/>one MP3 and a transcript]
+  G --> H[Player embedded<br/>in the post]
 ```
 
 Convex runs every arrow in that diagram. There is no other server.
@@ -43,34 +49,41 @@ module, so its use is easy to check.
 
 ### Convex: the whole backend, and the hosting
 
-| What it does here                                                                                                                                                      | Where                                                                                                      |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| A durable [workflow](https://www.convex.dev/components/workflow) writes the script, records the turns in parallel and joins them. Only the step that failed is retried | [`convex/episodes.ts`](./convex/episodes.ts)                                                               |
-| Realtime queries show an import or a recording as it happens, with no polling                                                                                          | [`EpisodePanel.tsx`](./src/episodes/EpisodePanel.tsx), [`ArticlePage.tsx`](./src/articles/ArticlePage.tsx) |
-| File storage keeps every episode. The clips it was made from are deleted when it ends, also when it fails                                                              | [`convex/assemblyai.ts`](./convex/assemblyai.ts)                                                           |
-| The [rate limiter](https://www.convex.dev/components/rate-limiter) puts a daily ceiling on paid API calls, so a public app with no sign-in can't run up a bill         | [`convex/articles.ts`](./convex/articles.ts), [`convex/episodes.ts`](./convex/episodes.ts)                 |
-| Transactional mutations make sure one URL is imported once, and one article has one episode per language, even if two people click together                            | [`convex/articles.ts`](./convex/articles.ts), [`convex/episodes.ts`](./convex/episodes.ts)                 |
-| [Static hosting](https://www.convex.dev/components/static-hosting) serves the site from the same deployment as the backend                                             | [`convex/convex.config.ts`](./convex/convex.config.ts)                                                     |
+| What it does here                                                                                                                                                                                  | Where                                                                                                  |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| A durable [workflow](https://www.convex.dev/components/workflow) per episode reads the post, writes the script, records the turns in parallel and joins them. Only the step that failed is retried | [`convex/episodes.ts`](./convex/episodes.ts)                                                           |
+| Realtime queries show three episodes being made at once, with no polling                                                                                                                           | [`BlogPage.tsx`](./src/blog/BlogPage.tsx), [`EpisodeProgress.tsx`](./src/episodes/EpisodeProgress.tsx) |
+| File storage keeps every episode and serves it to the embedded players. The clips it was made from are deleted when it ends, also when it fails                                                    | [`convex/assemblyai.ts`](./convex/assemblyai.ts)                                                       |
+| Transactional mutations hold the limit of three episodes per blog and never make the same episode twice, even if two people click together                                                         | [`convex/episodes.ts`](./convex/episodes.ts), [`convex/blogs.ts`](./convex/blogs.ts)                   |
+| The [rate limiter](https://www.convex.dev/components/rate-limiter) puts a daily ceiling on paid API calls, so a public app with no sign-in can't run up a bill                                     | [`convex/blogs.ts`](./convex/blogs.ts), [`convex/episodes.ts`](./convex/episodes.ts)                   |
+| [Static hosting](https://www.convex.dev/components/static-hosting) serves the site and the embedded player from the same deployment as the backend                                                 | [`convex/convex.config.ts`](./convex/convex.config.ts)                                                 |
 
 Every function declares its arguments and its return value, every read uses an
 index, and anything a browser doesn't need to call is internal. Article text
-lives in its own table so that listing articles never loads it.
+lives in its own table so that listing episodes never loads it.
 
-### Firecrawl: from any web page to words worth reading
+### Firecrawl: from a blog's address to words worth reading
 
-Blogs have no common format, and a script written from menus, cookie banners and
-related links would be useless. [`convex/firecrawl.ts`](./convex/firecrawl.ts)
-calls Firecrawl's v2 `/scrape` endpoint with `onlyMainContent` and gets the
-article as Markdown, plus the metadata the app builds on:
+[`convex/firecrawl.ts`](./convex/firecrawl.ts) uses two endpoints, each for what
+it is best at:
 
-- the **title** and **author** credit the source on the article's page
-- the **language** picks the default language of the episode
-- the page's own **status code** catches a 404 that would otherwise be turned
-  into a podcast about a missing page
+1. **`/map` finds the posts.** One credit returns up to 1,000 pages of the site,
+   with titles, without opening any of them. The writer sees the whole blog
+   before anything is spent on it.
+2. **`/scrape` reads only the posts that were picked.** With `onlyMainContent`
+   it returns the text as Markdown, free of menus, cookie banners and related
+   links, which would ruin a script.
 
-[`convex/articleText.ts`](./convex/articleText.ts) then removes images and
-repeated titles, and a page without an article is rejected before any money is
-spent on a script or voices.
+So a blog with hundreds of posts costs two to four credits, not hundreds.
+
+A map lists every page, not just posts.
+[`convex/blogPosts.ts`](./convex/blogPosts.ts) drops tags, authors, archives and
+legal pages, merges duplicate addresses, removes the site's name from titles and
+puts the likeliest posts first. If one is missing, the writer can paste its link.
+
+The scrape's metadata is used too: the author is credited, and the page's own
+status code catches a 404 before it becomes an episode about a missing page. A
+page without text stops there, before any money goes to a script or voices.
 
 ### AssemblyAI: the two voices
 
@@ -100,9 +113,9 @@ instructions.
 - **Temporary failures are retried** step by step. A rate limit on turn 14
   doesn't record the first 13 again.
 - **Permanent failures stop at once** and say why: a rejected key, an empty
-  balance, a page with no article.
-- **Costs have a ceiling.** Scripts have a maximum length, and imports and
-  episodes have limits per minute and per day (100 and 20).
+  balance, a page with no text. A failed episode doesn't use up one of the three.
+- **Costs have a ceiling.** Scripts have a maximum length, a blog gets three
+  episodes, and the app makes 45 a day at most.
 - **Keys stay on the server**, declared and typed in
   [`convex/convex.config.ts`](./convex/convex.config.ts).
 
@@ -113,8 +126,9 @@ npm test
 ```
 
 They run the real Convex functions, workflow and rate limiter in memory, with
-the three providers mocked. They check the requests that are sent, the order of
-the joined audio, retries, clean-up and error messages. See
+the three providers mocked. They check the requests that are sent, that only the
+chosen posts are read, the limits, the order of the joined audio, retries,
+clean-up and error messages. See
 [`tests/`](./tests).
 
 ## Run it yourself
@@ -140,30 +154,52 @@ npx convex env set OPENAI_API_KEY
 `npm run deploy` publishes the backend and the site together. Production has its
 own keys: set them with `--prod`.
 
+## Embedding an episode
+
+Every finished episode has its code on its page, ready to copy:
+
+```html
+<iframe
+  src="https://joyous-cuttlefish-571.convex.site/embed/EPISODE_ID?theme=light"
+  title="Title of the episode"
+  width="100%"
+  height="300"
+  style="border:0"
+  loading="lazy"
+></iframe>
+```
+
+`theme` can be `light`, `dark` or `system`. The player is careful with the page
+around it: the waveform needs the whole audio file, so it is only drawn once
+someone presses play.
+
 ## Project map
 
 ```
 convex/
-  articles.ts      import, list and read articles
-  firecrawl.ts     Firecrawl: page to article
+  blogs.ts         find a blog and choose posts
+  blogPosts.ts     tell posts from other pages
+  firecrawl.ts     Firecrawl: map a site, scrape a post
   episodes.ts      the episode workflow, its limits and its state
-  openai.ts        article to script
+  openai.ts        post to script
   assemblyai.ts    AssemblyAI: script to voices to one MP3
   podcast.ts       languages, hosts and voices
   apiCall.ts       which provider errors are worth a retry
 src/
   home/            landing page and demo episode
-  articles/        import form and article page
-  episodes/        generate an episode and follow its progress
+  blog/            find posts and pick them
+  episodes/        progress, list and embed code
+  embed/           the player for other sites
   player/          waveform, captions and transcript
 tests/             backend tests
 ```
 
 ## Not there yet
 
-There is no sign-in, so imports and episodes are visible to everyone who opens
-the app. Episodes can't be regenerated, and there is no RSS feed to follow them
-in a podcast app.
+There are no accounts, so a blog's episodes are visible to anyone and the app
+can't check who owns a blog. The limit is per blog for the same reason. With
+accounts, the next step is to follow a blog and publish an episode for each new
+post, with an RSS feed for podcast apps.
 
 The demo discusses
 [Putting Ideas into Words](https://www.paulgraham.com/words.html) by Paul Graham,
